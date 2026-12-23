@@ -68,7 +68,7 @@ py -3.13 -m venv .venv
 
 Si Windows pregunta por el firewall, permite el acceso solo en **redes privadas**.
 
-## 🛠️ Personalizar los botones
+## Personalizar los botones
 
 Las acciones están en el diccionario `ACCIONES` de `server.py`. Cada una tiene un título, un icono, un color y la función que ejecuta. Los iconos disponibles son `globe`, `download`, `lock`, `music`, `calc`, `terminal`, `video` y `bolt`.
 
