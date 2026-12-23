@@ -40,7 +40,7 @@ py -3.13 -m venv .venv
 
 ### Configurar el calendario (opcional)
 
-1. En Google Calendar, desde el PC, abre ⚙️ **Configuración** y elige tu calendario en la barra izquierda.
+1. En Google Calendar, desde el PC, abre "Configuración" y elige tu calendario en la barra izquierda.
 2. En **Integrar el calendario**, copia la **Dirección secreta en formato iCal**.
 3. Copia `.env.example` como `.env` y pega el enlace:
 
