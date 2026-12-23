@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#000000">
+<title>Stream Deck</title>
+<style>
+  /* Las medidas usan vh/vw: la tablet tiene 1340x800 píxeles físicos,
+     pero el navegador trabaja con un tamaño CSS menor. */
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden; background: #000; color: #f4f4f5;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    user-select: none; -webkit-user-select: none; touch-action: none; overscroll-behavior: none;
+  }
+  main {
+    width: 100vw; height: 100vh; height: 100dvh; overflow: hidden;
+    display: grid; grid-template-columns: minmax(0, 65fr) minmax(0, 35fr);
+    gap: 2vh; padding: 2vh;
+  }
+  .izquierda { display: grid; grid-template-rows: minmax(0, 46fr) minmax(0, 54fr); gap: 2vh; min-height: 0; }
+  .derecha { display: flex; flex-direction: column; gap: 2vh; min-height: 0; }
+  .panel { background: #0b0b0e; border: 1px solid #1f1f26; border-radius: 3vh; }
+
+  button {
+    border: 1px solid #2a2a33; border-radius: 3vh; color: inherit; font: inherit; cursor: pointer;
+    background: linear-gradient(160deg, #1b1b22, #101014);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 1.2vh; min-width: 0; min-height: 0; overflow: hidden;
+    transition: transform .09s, filter .09s, box-shadow .09s;
+  }
+  button.pulsado { transform: scale(.93); filter: brightness(1.7); box-shadow: inset 0 0 3vh #0009; }
+  button.error { border-color: #ef4444; box-shadow: 0 0 2vh #ef444488; }
+  button span { font-size: 2.6vh; font-weight: 600; white-space: nowrap; }
+  svg { flex: none; }
+
+  .multimedia { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 1.6vh; }
+  .multimedia svg { width: 8.5vh; height: 8.5vh; }
+  .multimedia button { gap: .5vh; }
+  .multimedia span { font-size: 2.2vh; color: #a1a1aa; }
+  .multimedia .principal { background: linear-gradient(160deg, #1e9c4a, #42e27c); border-color: #4ade80; color: #021407; }
+  .multimedia .principal span { color: #021407; }
+
+  .acciones { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 1.6vh; }
+  .acciones button { border-bottom: .8vh solid var(--color); }
+  .acciones svg { width: 9vh; height: 9vh; color: var(--color); }
+
+  .reloj { padding: 2vh; text-align: center; position: relative; flex: none; }
+  #hora { font-size: min(13vh, 8.5vw); font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  #fecha { font-size: min(2.8vh, 1.9vw); color: #a1a1aa; margin-top: .6vh; }
+  #pantalla { position: absolute; top: 1vh; right: 1vh; width: 7vh; height: 7vh; background: none; border: 0; color: #71717a; }
+  #pantalla svg { width: 3.5vh; height: 3.5vh; }
+
+  .agenda { flex: 1; min-height: 0; display: flex; flex-direction: column; padding: 1.6vh; }
+  .agenda h2 { font-size: 2.4vh; text-transform: uppercase; letter-spacing: .12em; color: #a1a1aa; margin-bottom: 1.2vh; display: flex; justify-content: space-between; align-items: center; gap: 1vh; }
+  #estado { font-size: 1.8vh; letter-spacing: 0; text-transform: none; color: #f59e0b; }
+  #eventos { flex: 1; min-height: 0; display: grid; grid-template-rows: repeat(5, minmax(0, 1fr)); gap: 1vh; }
+  .evento { background: #15151b; border-radius: 1.8vh; border-left: .8vh solid #52525b; padding: 0 1.6vh; display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; }
+  .evento.hoy { border-left-color: #22c55e; }
+  .evento.manana { border-left-color: #3b82f6; }
+  .cuando { font-size: 2vh; line-height: 1.3; color: #a1a1aa; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .titulo { font-size: 2.7vh; line-height: 1.3; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .vacio { color: #71717a; font-size: 2.4vh; align-self: center; text-align: center; grid-row: 1 / -1; }
+
+  #aviso { position: fixed; left: 50%; bottom: 3vh; transform: translateX(-50%); background: #7f1d1d; padding: 1.4vh 3vh; border-radius: 2vh; font-size: 2.4vh; max-width: 80vw; opacity: 0; pointer-events: none; transition: opacity .2s; }
+  #aviso.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<svg xmlns="http://www.w3.org/2000/svg" style="display:none">
+  <symbol id="prev" viewBox="0 0 24 24"><path fill="currentColor" d="M5 5h3v14H5zM20 5v14L9 12z"/></symbol>
+  <symbol id="next" viewBox="0 0 24 24"><path fill="currentColor" d="M16 5h3v14h-3zM4 5l11 7-11 7z"/></symbol>
+  <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M3 5l10 7-10 7zM15 5h2.500v14H15zM19.500 5H22v14h-2.500z"/></symbol>
+  <symbol id="voldown" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15 12h6"/></symbol>
+  <symbol id="volup" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15 12h6M18 9v6"/></symbol>
+  <symbol id="mute" viewBox="0 0 24 24"><path fill="currentColor" d="M3 9h4l5-5v16l-5-5H3z"/><path stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M15 9l6 6M21 9l-6 6"/></symbol>
+  <symbol id="globe" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></g></symbol>
+  <symbol id="download" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></g></symbol>
+  <symbol id="music" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></g></symbol>
+  <symbol id="video" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M10 9l5 3-5 3z"/></g></symbol>
+  <symbol id="calc" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h.01M12 12h.01M16 12h.01M8 16h.01M12 16h.01M16 16h.01"/></g></symbol>
+  <symbol id="terminal" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 9l3 3-3 3M13 15h4"/></g></symbol>
+  <symbol id="bolt" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" d="M13 2L4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="expand" viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+</svg>
+
+<main>
+  <section class="izquierda">
+    <div class="multimedia">
+      <button data-media="prev"><svg><use href="#prev"/></svg><span>Anterior</span></button>
+      <button data-media="play_pause" class="principal"><svg><use href="#play"/></svg><span>Play / Pausa</span></button>
+      <button data-media="next"><svg><use href="#next"/></svg><span>Siguiente</span></button>
+      <button data-media="vol_down"><svg><use href="#voldown"/></svg><span>Bajar vol.</span></button>
+      <button data-media="vol_up"><svg><use href="#volup"/></svg><span>Subir vol.</span></button>
+      <button data-media="mute"><svg><use href="#mute"/></svg><span>Silenciar</span></button>
+    </div>
+    <div class="acciones" id="acciones"></div>
+  </section>
+
+  <aside class="derecha">
+    <div class="panel reloj">
+      <button id="pantalla" aria-label="Pantalla completa"><svg><use href="#expand"/></svg></button>
+      <div id="hora">--:--</div>
+      <div id="fecha"></div>
+    </div>
+    <div class="panel agenda">
+      <h2>Próximos eventos <span id="estado"></span></h2>
+      <div id="eventos"><div class="vacio">Cargando…</div></div>
+    </div>
+  </aside>
+</main>
+
+<div id="aviso"></div>
+
+<script>
+(function () {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  let temporizadorAviso;
+  let eventos = [];
+
+  function avisar(texto) {
+    const aviso = $("aviso");
+    aviso.textContent = texto;
+    aviso.classList.add("visible");
+    clearTimeout(temporizadorAviso);
+    temporizadorAviso = setTimeout(() => aviso.classList.remove("visible"), 3000);
+  }
+
+  async function enviar(url, boton) {
+    try {
+      const respuesta = await fetch(url, { method: "POST", headers: { "X-StreamDeck": "1" } });
+      const datos = await respuesta.json().catch(() => ({}));
+      if (!respuesta.ok) throw new Error(datos.error || "Error " + respuesta.status);
+    } catch (error) {
+      boton.classList.add("error");
+      setTimeout(() => boton.classList.remove("error"), 900);
+      avisar(error instanceof TypeError ? "Sin conexión con el PC" : error.message);
+    }
+  }
+
+  function prepararBoton(boton, alPulsar) {
+    const soltar = () => setTimeout(() => boton.classList.remove("pulsado"), 90);
+    boton.addEventListener("pointerdown", () => boton.classList.add("pulsado"));
+    ["pointerup", "pointerleave", "pointercancel"].forEach((t) => boton.addEventListener(t, soltar));
+    boton.addEventListener("click", () => {
+      if (navigator.vibrate) navigator.vibrate(30);
+      alPulsar();
+    });
+  }
+
+  document.querySelectorAll("[data-media]").forEach((boton) => {
+    prepararBoton(boton, () => enviar("/api/media/" + boton.dataset.media, boton));
+  });
+
+  async function cargarAcciones() {
+    try {
+      const respuesta = await fetch("/api/actions", { cache: "no-store" });
+      if (!respuesta.ok) throw new Error();
+      const acciones = await respuesta.json();
+      $("acciones").replaceChildren(...acciones.slice(0, 8).map((accion) => {
+        const boton = document.createElement("button");
+        boton.style.setProperty("--color", accion.color);
+        const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+        const uso = document.createElementNS("http://www.w3.org/2000/svg", "use");
+        uso.setAttribute("href", "#" + accion.icono);
+        svg.appendChild(uso);
+        const texto = document.createElement("span");
+        texto.textContent = accion.titulo;
+        boton.append(svg, texto);
+        // Bloquear el PC pide un segundo toque para evitar accidentes
+        let armado = false;
+        prepararBoton(boton, () => {
+          if (accion.nombre === "bloquear" && !armado) {
+            armado = true;
+            texto.textContent = "¿Seguro?";
+            setTimeout(() => { armado = false; texto.textContent = accion.titulo; }, 2500);
+            return;
+          }
+          armado = false;
+          texto.textContent = accion.titulo;
+          enviar("/api/action/" + encodeURIComponent(accion.nombre), boton);
+        });
+        return boton;
+      }));
+    } catch (error) {
+      setTimeout(cargarAcciones, 5000);
+    }
+  }
+
+  function actualizarReloj() {
+    const ahora = new Date();
+    $("hora").textContent = ahora.toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit", hour12: false });
+    const fecha = ahora.toLocaleDateString("es-ES", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+    $("fecha").textContent = fecha.charAt(0).toUpperCase() + fecha.slice(1);
+  }
+
+  function crear(clase, texto) {
+    const elemento = document.createElement("div");
+    elemento.className = clase;
+    if (texto !== undefined) elemento.textContent = texto;
+    return elemento;
+  }
+
+  // La etiqueta de día se calcula aquí para que cambie bien a medianoche
+  function etiquetaDia(inicio) {
+    const hoy = new Date();
+    const manana = new Date(hoy.getFullYear(), hoy.getMonth(), hoy.getDate() + 1);
+    const dia = inicio > hoy ? inicio : hoy;
+    if (dia.toDateString() === hoy.toDateString()) return { texto: "Hoy", clase: "hoy" };
+    if (dia.toDateString() === manana.toDateString()) return { texto: "Mañana", clase: "manana" };
+    return { texto: inicio.toLocaleDateString("es-ES", { weekday: "short", day: "numeric", month: "short" }), clase: "" };
+  }
+
+  function pintarEventos() {
+    const ahora = new Date();
+    const visibles = eventos.filter((e) => new Date(e.fin) > ahora || new Date(e.inicio) >= ahora);
+    if (!visibles.length) {
+      $("eventos").replaceChildren(crear("vacio", "No hay eventos próximos"));
+      return;
+    }
+    $("eventos").replaceChildren(...visibles.map((e) => {
+      const dia = etiquetaDia(new Date(e.inicio));
+      const horas = e.todo_el_dia ? "Todo el día" : e.hora_inicio + " – " + e.hora_fin;
+      const tarjeta = crear("evento " + dia.clase);
+      tarjeta.append(crear("cuando", dia.texto + " · " + horas), crear("titulo", e.titulo));
+      return tarjeta;
+    }));
+  }
+
+  async function cargarEventos() {
+    try {
+      const respuesta = await fetch("/api/calendar", { cache: "no-store" });
+      const datos = await respuesta.json();
+      if (!respuesta.ok) throw new Error(datos.error);
+      eventos = datos.eventos;
+      $("estado").textContent = datos.ejemplo ? "De ejemplo" : datos.desactualizado ? "Sin actualizar" : "";
+      pintarEventos();
+    } catch (error) {
+      $("estado").textContent = "Sin conexión";
+      if (!eventos.length) $("eventos").replaceChildren(crear("vacio", "No se pudo cargar el calendario"));
+    }
+  }
+
+  prepararBoton($("pantalla"), () => {
+    const accion = document.fullscreenElement
+      ? document.exitFullscreen()
+      : document.documentElement.requestFullscreen && document.documentElement.requestFullscreen();
+    if (accion) accion.catch(() => avisar("El navegador no permite pantalla completa"));
+  });
+  document.addEventListener("contextmenu", (e) => e.preventDefault());
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) { actualizarReloj(); cargarEventos(); }
+  });
+
+  cargarAcciones();
+  actualizarReloj();
+  cargarEventos();
+  setInterval(actualizarReloj, 1000);
+  setInterval(() => { if (eventos.length) pintarEventos(); }, 30000);
+  setInterval(cargarEventos, 5 * 60 * 1000);
+})();
+</script>
+</body>
+</html>
